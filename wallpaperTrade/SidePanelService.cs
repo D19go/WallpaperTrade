@@ -117,16 +117,8 @@ public class SidePanelService : Service
         int handleWidth = Px(PanelSettings.HandleWidthDp(this));
         int handleHeight = Px(PanelSettings.HandleHeightDp(this));
         int screenHeight = Resources!.DisplayMetrics!.HeightPixels;
-        float radius = handleWidth;
-
-        var visual = new View(this);
-        var shape = new GradientDrawable();
-        shape.SetColor(PanelSettings.WithAlpha(PanelSettings.HandleColor(this), PanelSettings.HandleOpacity(this)));
-        shape.SetCornerRadii(right ? new[] { radius, radius, 0f, 0f, 0f, 0f, radius, radius } : new[] { 0f, 0f, radius, radius, radius, radius, 0f, 0f });
-        visual.Background = shape;
-
         var container = new FrameLayout(this);
-        container.AddView(visual, new FrameLayout.LayoutParams(handleWidth, handleHeight, right ? GravityFlags.Right : GravityFlags.Left));
+        container.AddView(PanelRenderer.BuildHandleVisual(this, handleWidth, handleHeight, right));
 
         float startX = 0;
         bool opened = false;
@@ -188,9 +180,6 @@ public class SidePanelService : Service
 
         bool right = PanelSettings.Right(this);
         var items = PanelSettings.Items(this);
-        int iconSize = Px(PanelSettings.IconSizeDp(this));
-        int cellMargin = Px(7);
-        int padding = Px(10);
         int screenHeight = Resources!.DisplayMetrics!.HeightPixels;
 
         var root = new FrameLayout(this);
@@ -201,48 +190,7 @@ public class SidePanelService : Service
         scrim.Click += (_, _) => ClosePanel();
         root.AddView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
-        int panelWidth = iconSize + 2 * cellMargin + 2 * padding;
-        int contentHeight = items.Count * (iconSize + 2 * cellMargin) + 2 * padding;
-        int panelHeight = Math.Clamp(contentHeight, iconSize + 2 * padding, (int)(screenHeight * 0.8f));
-        float corner = Px(22);
-
-        var box = new FrameLayout(this);
-
-        var boxBackground = new GradientDrawable();
-        boxBackground.SetCornerRadius(corner);
-        boxBackground.SetColor(PanelSettings.PanelColor(this));
-        box.Background = boxBackground;
-        box.OutlineProvider = new RoundOutline(corner);
-        box.ClipToOutline = true;
-        box.Alpha = Math.Max(20, PanelSettings.PanelOpacity(this)) / 100f;
-
-        string? panelImage = PanelSettings.ImagePath(this, "panel");
-
-        if (panelImage != null)
-        {
-            var bg = new ImageView(this);
-            bg.SetScaleType(ImageView.ScaleType.CenterCrop);
-            bg.SetImageBitmap(ImageHelper.LoadThumbnail(panelImage, 900));
-            box.AddView(bg, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
-        }
-
-        var column = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Vertical };
-        column.SetPadding(padding, padding, padding, padding);
-
-        if (items.Count == 0)
-        {
-            var empty = new TextView(this) { Text = "Sem atalhos.\nAdicione no app.", TextSize = 12, Gravity = GravityFlags.Center };
-            empty.SetTextColor(Color.White);
-            column.AddView(empty);
-        }
-
-        foreach (var item in items)
-            column.AddView(BuildCell(item, iconSize), new LinearLayout.LayoutParams(iconSize, iconSize) { TopMargin = cellMargin, BottomMargin = cellMargin, LeftMargin = cellMargin, RightMargin = cellMargin });
-
-        var scroll = new ScrollView(this) { VerticalScrollBarEnabled = false };
-        scroll.AddView(column);
-        box.AddView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
-
+        var box = PanelRenderer.BuildPanel(this, items, (int)(screenHeight * 0.8f), Run, out int panelWidth, out int panelHeight);
         root.AddView(box, new FrameLayout.LayoutParams(panelWidth, panelHeight, (right ? GravityFlags.Right : GravityFlags.Left) | GravityFlags.CenterVertical));
 
         var layout = new WindowManagerLayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent, OverlayType(),
@@ -279,82 +227,6 @@ public class SidePanelService : Service
             try { windowManager?.RemoveView(handle); } catch { }
             handle = null;
         }
-    }
-
-    // ---------- ícones ----------
-
-    private View BuildCell(PanelItem item, int size)
-    {
-        string mode = PanelSettings.IconBgMode(this);
-        string shape = PanelSettings.IconShape(this);
-        float radius = shape == "circle" ? size / 2f : shape == "square" ? 0f : size * 0.28f;
-
-        var cell = new FrameLayout(this);
-
-        if (mode == "color")
-        {
-            var background = new GradientDrawable();
-            background.SetColor(PanelSettings.IconBgColor(this));
-            background.SetCornerRadius(radius);
-            cell.Background = background;
-        }
-        else if (mode == "image")
-        {
-            string? path = PanelSettings.ImagePath(this, "icon");
-
-            if (path != null)
-            {
-                var image = new ImageView(this);
-                image.SetScaleType(ImageView.ScaleType.CenterCrop);
-                image.SetImageBitmap(ImageHelper.LoadThumbnail(path, 300));
-                cell.AddView(image, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
-            }
-        }
-
-        cell.OutlineProvider = new RoundOutline(radius);
-        cell.ClipToOutline = true;
-
-        int inner = (int)(size * 0.62f);
-        View? icon = BuildIcon(item, inner);
-
-        if (icon != null)
-            cell.AddView(icon, new FrameLayout.LayoutParams(inner, inner, GravityFlags.Center));
-
-        cell.ContentDescription = item.Label;
-        cell.Click += (_, _) => Run(item);
-        return cell;
-    }
-
-    private View? BuildIcon(PanelItem item, int size)
-    {
-        if (item.Type == "app")
-        {
-            try
-            {
-                var image = new ImageView(this);
-                image.SetImageDrawable(PackageManager!.GetApplicationIcon(item.Value));
-                return image;
-            }
-            catch
-            {
-                return Glyph("❓", size);
-            }
-        }
-
-        string glyph = item.Type == "link" ? "🔗" : item.Value switch
-        {
-            "wallpaper" => "🖼",
-            "flashlight" => "🔦",
-            "settings" => "⚙",
-            _ => "⭐",
-        };
-
-        return Glyph(glyph, size);
-    }
-
-    private View Glyph(string text, int size)
-    {
-        return new TextView(this) { Text = text, Gravity = GravityFlags.Center, TextSize = size / Resources!.DisplayMetrics!.Density * 0.62f };
     }
 
     // ---------- ações ----------
@@ -467,24 +339,5 @@ public class SidePanelService : Service
     public override IBinder? OnBind(Intent? intent)
     {
         return null;
-    }
-
-    // Recorta a view em retângulo arredondado (usado no painel e nos fundos dos ícones).
-    private class RoundOutline : ViewOutlineProvider
-    {
-        private readonly float radius;
-
-        public RoundOutline(float radius)
-        {
-            this.radius = radius;
-        }
-
-        public override void GetOutline(View? view, Outline? outline)
-        {
-            if (view == null || outline == null)
-                return;
-
-            outline.SetRoundRect(0, 0, view.Width, view.Height, radius);
-        }
     }
 }

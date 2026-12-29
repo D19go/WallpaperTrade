@@ -26,17 +26,24 @@ public class SidePanelActivity : ScreenActivity
     private TextView? status;
     private LinearLayout? itemsBox;
     private ScrollView? scroll;
+    private FrameLayout? preview;
     private List<PanelItem> items = new();
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
 
-        var root = Ui.Page(this, out var content);
-        scroll = root.GetChildAt(0) as ScrollView;
-        ApplyInsets(root);
-        SetContentView(root);
+        var page = Ui.Page(this, out var content);
+        scroll = page.GetChildAt(0) as ScrollView;
         items = PanelSettings.Items(this);
+
+        // Pré-visualização fixa no topo: mostra a alça e o painel com as opções atuais enquanto você mexe nas configurações.
+        var outer = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Vertical };
+        preview = new FrameLayout(this);
+        outer.AddView(preview, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, 210)));
+        outer.AddView(page, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f));
+        ApplyInsets(outer);
+        SetContentView(outer);
 
         content.AddView(Ui.Label(this, "Barra lateral própria", 22, true, 0));
         content.AddView(Ui.Label(this, "Uma alça fina na borda da tela que, ao ser deslizada, abre um painel com os seus atalhos. Funciona por cima dos outros apps e é toda personalizável.", 15));
@@ -57,7 +64,7 @@ public class SidePanelActivity : ScreenActivity
         AddChoice(content, new[] { "Esquerda", "Direita" }, new[] { "left", "right" },
             () => PanelSettings.Right(this) ? "right" : "left", v => PanelSettings.SetRight(this, v == "right"));
         content.AddView(Ui.Label(this, "Cor da alça", 14, false, 10));
-        content.AddView(ColorRow(v => PanelSettings.SetHandleColor(this, v)));
+        content.AddView(ColorRow(() => PanelSettings.HandleColor(this), v => PanelSettings.SetHandleColor(this, v)));
         AddSlider(content, "Transparência da alça (% visível)", 5, 100, () => PanelSettings.HandleOpacity(this), v => PanelSettings.SetHandleOpacity(this, v));
         AddSlider(content, "Espessura da alça (dp)", 3, 20, () => PanelSettings.HandleWidthDp(this), v => PanelSettings.SetHandleWidthDp(this, v));
         AddSlider(content, "Altura da alça (dp)", 60, 300, () => PanelSettings.HandleHeightDp(this), v => PanelSettings.SetHandleHeightDp(this, v));
@@ -66,7 +73,7 @@ public class SidePanelActivity : ScreenActivity
         // ----- Painel -----
         Section(content, "Painel");
         content.AddView(Ui.Label(this, "Cor de fundo do painel", 14, false, 4));
-        content.AddView(ColorRow(v => PanelSettings.SetPanelColor(this, v)));
+        content.AddView(ColorRow(() => PanelSettings.PanelColor(this), v => PanelSettings.SetPanelColor(this, v)));
         AddSlider(content, "Transparência do painel (% visível)", 20, 100, () => PanelSettings.PanelOpacity(this), v => PanelSettings.SetPanelOpacity(this, v));
         content.AddView(Ui.ActionButton(this, "Escolher imagem de fundo do painel", () => PickImage(PickPanelImage)));
         content.AddView(Ui.ActionButton(this, "Remover imagem de fundo do painel", () =>
@@ -81,7 +88,7 @@ public class SidePanelActivity : ScreenActivity
         AddChoice(content, new[] { "Sem fundo", "Cor", "Imagem" }, new[] { "none", "color", "image" },
             () => PanelSettings.IconBgMode(this), v => PanelSettings.SetIconBgMode(this, v));
         content.AddView(Ui.Label(this, "Cor do fundo dos ícones", 14, false, 10));
-        content.AddView(ColorRow(v => PanelSettings.SetIconBgColor(this, v)));
+        content.AddView(ColorRow(() => PanelSettings.IconBgColor(this), v => PanelSettings.SetIconBgColor(this, v)));
         content.AddView(Ui.ActionButton(this, "Escolher imagem de fundo dos ícones", () => PickImage(PickIconImage)));
         content.AddView(Ui.ActionButton(this, "Remover imagem de fundo dos ícones", () =>
         {
@@ -108,17 +115,11 @@ public class SidePanelActivity : ScreenActivity
 
         Section(content, "Ícones e menus do celular");
         content.AddView(Ui.Label(this, "O visual dos ícones de outros apps, do teclado e do painel rápido é controlado pelo sistema. No Samsung, use o Good Lock > Theme Park (na Galaxy Store): em Ícones > Criar novo dá para escolher formato, cor e fundo, ou aplicar um pacote de ícones da Play Store. A barra lateral deste app já usa as suas próprias cores e imagens.", 15));
-        content.AddView(Ui.ActionButton(this, "Abrir o Good Lock (se instalado)", () =>
-        {
-            var intent = PackageManager!.GetLaunchIntentForPackage("com.samsung.android.goodlock");
-
-            if (intent != null)
-                StartActivity(intent);
-            else
-                Toast.MakeText(this, "Good Lock não encontrado. Instale pela Galaxy Store.", ToastLength.Long)!.Show();
-        }));
+        content.AddView(Ui.ActionButton(this, "Procurar o Good Lock na Galaxy Store", OpenGoodLock));
+        content.AddView(Ui.Label(this, "Se o Good Lock não aparecer na Galaxy Store da sua região, outra saída é instalar na Play Store um launcher que aceite pacotes de ícones (por exemplo, o Nova Launcher) e um pacote de ícones: aí você escolhe formato, cor e fundo dos ícones por ele.", 14, false, 10));
 
         RebuildItems();
+        RefreshPreview();
     }
 
     protected override void OnResume()
@@ -129,6 +130,26 @@ public class SidePanelActivity : ScreenActivity
         // Depois de conceder a permissão, liga a barra que o usuário já tinha pedido.
         if (PanelSettings.Enabled(this) && Settings.CanDrawOverlays(this) && !SidePanelService.IsRunning)
             SidePanelService.Start(this);
+    }
+
+    private void OpenGoodLock()
+    {
+        var installed = PackageManager!.GetLaunchIntentForPackage("com.samsung.android.goodlock");
+
+        if (installed != null)
+        {
+            StartActivity(installed);
+            return;
+        }
+
+        try
+        {
+            StartActivity(new Intent(Intent.ActionView, Android.Net.Uri.Parse("samsungapps://ProductDetail/com.samsung.android.goodlock")));
+        }
+        catch
+        {
+            Toast.MakeText(this, "Não consegui abrir a Galaxy Store. Procure por \"Good Lock\" nela.", ToastLength.Long)!.Show();
+        }
     }
 
     // ---------- ligar / desligar ----------
@@ -175,6 +196,44 @@ public class SidePanelActivity : ScreenActivity
     {
         SidePanelService.Refresh(this);
         UpdateStatus();
+        RefreshPreview();
+    }
+
+    // Desenha, no topo da tela, a alça (à esquerda ou direita) e o painel aberto ao lado dela.
+    private void RefreshPreview()
+    {
+        if (preview == null)
+            return;
+
+        preview.RemoveAllViews();
+
+        var screen = new GradientDrawable(GradientDrawable.Orientation.TopBottom, new[] { Color.ParseColor("#2B3A55").ToArgb(), Color.ParseColor("#0F1623").ToArgb() });
+        preview.Background = screen;
+
+        var caption = new TextView(this) { Text = "Pré-visualização", TextSize = 11 };
+        caption.SetTextColor(Color.Argb(170, 255, 255, 255));
+        preview.AddView(caption, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Center | GravityFlags.Top) { TopMargin = Ui.Dp(this, 4) });
+
+        bool right = PanelSettings.Right(this);
+        int previewHeight = Ui.Dp(this, 210);
+        int handleWidth = Ui.Dp(this, PanelSettings.HandleWidthDp(this));
+        int handleHeight = Math.Min(Ui.Dp(this, PanelSettings.HandleHeightDp(this)), (int)(previewHeight * 0.85f));
+        int top = Math.Clamp((int)(previewHeight * PanelSettings.HandleYPercent(this) / 100f) - handleHeight / 2, 0, previewHeight - handleHeight);
+
+        var handle = PanelRenderer.BuildHandleVisual(this, handleWidth, handleHeight, right);
+        var handleParams = (FrameLayout.LayoutParams)handle.LayoutParameters!;
+        handleParams.TopMargin = top;
+        preview.AddView(handle, handleParams);
+
+        var box = PanelRenderer.BuildPanel(this, PanelSettings.Items(this), (int)(previewHeight * 0.82f), null, out int panelWidth, out int panelHeight);
+        var boxParams = new FrameLayout.LayoutParams(panelWidth, panelHeight, (right ? GravityFlags.Right : GravityFlags.Left) | GravityFlags.CenterVertical);
+
+        if (right)
+            boxParams.RightMargin = Ui.Dp(this, 34);
+        else
+            boxParams.LeftMargin = Ui.Dp(this, 34);
+
+        preview.AddView(box, boxParams);
     }
 
     private void OpenSystem(Intent intent)
@@ -203,7 +262,16 @@ public class SidePanelActivity : ScreenActivity
 
         var seek = new SeekBar(this) { Max = max - min, Progress = Math.Clamp(get(), min, max) - min };
         label.Text = $"{title}: {seek.Progress + min}";
-        seek.ProgressChanged += (_, e) => label.Text = $"{title}: {e.Progress + min}";
+        seek.ProgressChanged += (_, e) =>
+        {
+            label.Text = $"{title}: {e.Progress + min}";
+
+            if (e.FromUser)
+            {
+                set(e.Progress + min);
+                RefreshPreview();
+            }
+        };
         seek.StopTrackingTouch += (_, _) =>
         {
             set(seek.Progress + min);
@@ -244,56 +312,108 @@ public class SidePanelActivity : ScreenActivity
         content.AddView(wrap);
     }
 
-    private View ColorRow(Action<int> set)
+    private static string HexOf(int color) => "#" + (color & 0xFFFFFF).ToString("X6");
+
+    // Escolha de cor: cores prontas (a escolhida fica marcada com ✓ e borda branca), a cor atual em destaque
+    // e um campo para digitar o código hexadecimal (#RRGGBB).
+    private View ColorRow(Func<int> get, Action<int> set)
     {
-        var box = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var box = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Vertical };
+
+        var currentRow = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Horizontal };
+        currentRow.SetGravity(GravityFlags.CenterVertical);
+        var currentBox = new View(this);
+        var currentLabel = new TextView(this) { TextSize = 15 };
+        currentLabel.SetPadding(Ui.Dp(this, 10), 0, 0, 0);
+        currentRow.AddView(currentBox, new LinearLayout.LayoutParams(Ui.Dp(this, 40), Ui.Dp(this, 40)));
+        currentRow.AddView(currentLabel);
+        box.AddView(currentRow);
+
         var scrollRow = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
-        var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        var row = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Horizontal };
+        var dots = new List<(FrameLayout Dot, TextView Check, GradientDrawable Shape, int Color)>();
+
+        var hexInput = new EditText(this) { Hint = "#RRGGBB", InputType = InputTypes.ClassText | InputTypes.TextFlagNoSuggestions };
+
+        void Refresh()
+        {
+            int current = get() | unchecked((int)0xFF000000);
+
+            foreach (var (dot, check, shape, color) in dots)
+            {
+                bool selected = (color | unchecked((int)0xFF000000)) == current;
+                shape.SetStroke(Ui.Dp(this, selected ? 4 : 2), selected ? Color.White : Color.Gray);
+                check.Visibility = selected ? ViewStates.Visible : ViewStates.Gone;
+                dot.ScaleX = dot.ScaleY = selected ? 1.15f : 1f;
+            }
+
+            var currentShape = new GradientDrawable();
+            currentShape.SetColor(current);
+            currentShape.SetCornerRadius(Ui.Dp(this, 8));
+            currentShape.SetStroke(Ui.Dp(this, 2), Color.Gray);
+            currentBox.Background = currentShape;
+            currentLabel.Text = "Cor atual: " + HexOf(current);
+            hexInput.Text = HexOf(current);
+        }
 
         foreach (string hex in Swatches)
         {
             int color = Color.ParseColor(hex).ToArgb();
-            var dot = new View(this);
-            var oval = new GradientDrawable();
-            oval.SetShape(ShapeType.Oval);
-            oval.SetColor(color);
-            oval.SetStroke(Ui.Dp(this, 2), Color.Gray);
-            dot.Background = oval;
+            var shape = new GradientDrawable();
+            shape.SetShape(ShapeType.Oval);
+            shape.SetColor(color);
+
+            var dot = new FrameLayout(this) { Background = shape };
+            var check = new TextView(this) { Text = "✓", Gravity = GravityFlags.Center, TextSize = 18, Visibility = ViewStates.Gone };
+            bool light = Color.GetRedComponent(color) + Color.GetGreenComponent(color) + Color.GetBlueComponent(color) > 380;
+            check.SetTextColor(light ? Color.Black : Color.White);
+            dot.AddView(check, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
             dot.Click += (_, _) =>
             {
                 set(color);
+                Refresh();
                 Changed();
             };
-            row.AddView(dot, new LinearLayout.LayoutParams(Ui.Dp(this, 36), Ui.Dp(this, 36)) { RightMargin = Ui.Dp(this, 8), TopMargin = Ui.Dp(this, 6) });
+
+            dots.Add((dot, check, shape, color));
+            row.AddView(dot, new LinearLayout.LayoutParams(Ui.Dp(this, 38), Ui.Dp(this, 38)) { RightMargin = Ui.Dp(this, 8), TopMargin = Ui.Dp(this, 8) });
         }
 
         scrollRow.AddView(row);
         box.AddView(scrollRow);
 
-        var hexRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-        var input = new EditText(this) { Hint = "#RRGGBB", InputType = InputTypes.ClassText };
-        input.SetSingleLine(true);
-        hexRow.AddView(input, new LinearLayout.LayoutParams(Ui.Dp(this, 130), ViewGroup.LayoutParams.WrapContent));
+        var hexRow = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Horizontal };
+        hexInput.SetSingleLine(true);
+        hexRow.AddView(hexInput, new LinearLayout.LayoutParams(Ui.Dp(this, 130), ViewGroup.LayoutParams.WrapContent));
+
         var apply = new Button(this) { Text = "Usar cor" };
         apply.Click += (_, _) =>
         {
-            string text = (input.Text ?? "").Trim();
+            string text = (hexInput.Text ?? "").Trim().TrimStart('#');
 
-            if (!text.StartsWith('#'))
-                text = "#" + text;
+            if (text.Length == 0)
+            {
+                Toast.MakeText(this, "Digite um código (ex.: #1E88E5) ou toque em uma das cores acima.", ToastLength.Long)!.Show();
+                return;
+            }
 
-            try
+            if (text.Length == 3)
+                text = string.Concat(text.Select(c => $"{c}{c}"));
+
+            if (text.Length != 6 || !text.All(Uri.IsHexDigit))
             {
-                set(Color.ParseColor(text).ToArgb());
-                Changed();
+                Toast.MakeText(this, "Código inválido. Use 6 dígitos de 0 a 9 e A a F, como #1E88E5.", ToastLength.Long)!.Show();
+                return;
             }
-            catch
-            {
-                Toast.MakeText(this, "Cor inválida. Use o formato #RRGGBB.", ToastLength.Short)!.Show();
-            }
+
+            set(Color.ParseColor("#" + text).ToArgb());
+            Refresh();
+            Changed();
         };
         hexRow.AddView(apply);
         box.AddView(hexRow);
+
+        Refresh();
         return box;
     }
 
