@@ -61,7 +61,8 @@ Abra o arquivo no celular e, se o Android pedir, permita a instalação de apps 
 | `Resources/values/themes.xml`, `Resources/values-night/themes.xml` | `AppTheme` nas variantes clara e escura |
 | `AndroidManifest.xml` | Permissões e declaração do serviço |
 | `Resources/layout/activity_main.xml` | Layout da tela principal |
-| `GifWallpaperService.cs` | Papel de parede animado: desenha GIFs (`AnimatedImageDrawable` no Android 9+, `Movie` nas versões anteriores) e imagens comuns |
+| `SidePanelService.cs`, `SidePanelActivity.cs`, `PanelSettings.cs` | Barra lateral própria: janela sobre as outras telas (alça + painel), tela de configuração e armazenamento das opções |
+| `ScreenActivity.cs` | Base das telas: tema e ícone no canto superior direito para trocar de tela |
 | `ImageHelper.cs` | Leitura de imagens: orientação EXIF, miniaturas e preparo do papel de parede (recorte na proporção da tela) |
 
 ## Permissões
@@ -82,7 +83,9 @@ Abra o arquivo no celular e, se o Android pedir, permita a instalação de apps 
 
 ## Limitações conhecidas
 
-- GIFs não são suportados nesta versão.
+- GIFs não são suportados (são usados como imagem parada, se forem importados).
+- A barra lateral própria não muda a barra nativa da Samsung (Edge panel) nem os ícones de outros apps: isso é feito pelo sistema (ver a tela "Barra lateral" do app).
+- A barra lateral depende da permissão "Exibir sobre outros apps" e de um serviço em primeiro plano; o sistema pode limitá-la com economia de bateria agressiva.
 
 ## Autor
 
