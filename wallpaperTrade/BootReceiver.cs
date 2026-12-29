@@ -16,6 +16,16 @@ public class BootReceiver : BroadcastReceiver
         if (intent?.Action != Intent.ActionBootCompleted && intent?.Action != Intent.ActionMyPackageReplaced)
             return;
 
+        try
+        {
+            if (PanelSettings.Enabled(context) && Android.Provider.Settings.CanDrawOverlays(context))
+                SidePanelService.Start(context);
+        }
+        catch
+        {
+            // Sem permissão para iniciar agora: a barra volta a ser ligada quando o app for aberto.
+        }
+
         if (!WallpaperMonitorService.IsAutomaticEnabled(context))
             return;
 
