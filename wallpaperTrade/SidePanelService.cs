@@ -29,6 +29,16 @@ public class SidePanelService : Service
 
     public static bool IsRunning { get; private set; }
 
+    // Estado mostrado no diagnóstico da tela de configuração.
+    public static bool HandleShown { get; private set; }
+    public static string LastError { get; private set; } = "";
+
+    private void Fail(string what, Exception ex)
+    {
+        LastError = $"{what}: {ex.GetType().Name} - {ex.Message}";
+        Toast.MakeText(this, LastError, ToastLength.Long)!.Show();
+    }
+
     public static void Start(Context context, string? action = null)
     {
         var intent = new Intent(context, typeof(SidePanelService));
@@ -63,31 +73,41 @@ public class SidePanelService : Service
 
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
     {
-        if (intent?.Action == StopAction)
+        try
         {
+            if (intent?.Action == StopAction)
+            {
+                RemoveAll();
+                StopForeground(StopForegroundFlags.Remove);
+                StopSelf();
+                return StartCommandResult.NotSticky;
+            }
+
+            LastError = "";
+            EnsureForeground();
+
+            if (!Settings.CanDrawOverlays(this))
+            {
+                LastError = "Falta a permissão \"Exibir sobre outros apps\".";
+                Toast.MakeText(this, LastError, ToastLength.Long)!.Show();
+                StopForeground(StopForegroundFlags.Remove);
+                StopSelf();
+                return StartCommandResult.NotSticky;
+            }
+
             RemoveAll();
-            StopForeground(StopForegroundFlags.Remove);
-            StopSelf();
-            return StartCommandResult.NotSticky;
+            BuildHandle();
+
+            if (intent?.Action == ShowAction)
+                ShowPanel();
+
+            return StartCommandResult.Sticky;
         }
-
-        EnsureForeground();
-
-        if (!Settings.CanDrawOverlays(this))
+        catch (Exception ex)
         {
-            Toast.MakeText(this, "Permita \"Exibir sobre outros apps\" para a barra lateral.", ToastLength.Long)!.Show();
-            StopForeground(StopForegroundFlags.Remove);
-            StopSelf();
+            Fail("Erro ao iniciar a barra", ex);
             return StartCommandResult.NotSticky;
         }
-
-        RemoveAll();
-        BuildHandle();
-
-        if (intent?.Action == ShowAction)
-            ShowPanel();
-
-        return StartCommandResult.Sticky;
     }
 
     public override void OnConfigurationChanged(Configuration newConfig)
@@ -155,7 +175,7 @@ public class SidePanelService : Service
             e.Handled = true;
         };
 
-        var layout = new WindowManagerLayoutParams(touchWidth, handleHeight, OverlayType(), WindowManagerFlags.NotFocusable | WindowManagerFlags.LayoutNoLimits, Format.Translucent)
+        var layout = new WindowManagerLayoutParams(touchWidth, handleHeight, OverlayType(), WindowManagerFlags.NotFocusable | WindowManagerFlags.NotTouchModal | WindowManagerFlags.LayoutNoLimits, Format.Translucent)
         {
             Gravity = (right ? GravityFlags.Right : GravityFlags.Left) | GravityFlags.Top,
             X = 0,
@@ -166,10 +186,12 @@ public class SidePanelService : Service
         {
             windowManager?.AddView(container, layout);
             handle = container;
+            HandleShown = true;
         }
         catch (Exception ex)
         {
-            Toast.MakeText(this, "Não foi possível mostrar a barra: " + ex.Message, ToastLength.Long)!.Show();
+            HandleShown = false;
+            Fail("Não foi possível mostrar a alça", ex);
         }
     }
 
@@ -205,7 +227,7 @@ public class SidePanelService : Service
         }
         catch (Exception ex)
         {
-            Toast.MakeText(this, "Não foi possível abrir o painel: " + ex.Message, ToastLength.Long)!.Show();
+            Fail("Não foi possível abrir o painel", ex);
         }
     }
 
@@ -226,6 +248,7 @@ public class SidePanelService : Service
         {
             try { windowManager?.RemoveView(handle); } catch { }
             handle = null;
+            HandleShown = false;
         }
     }
 
@@ -333,6 +356,7 @@ public class SidePanelService : Service
     {
         RemoveAll();
         IsRunning = false;
+        HandleShown = false;
         base.OnDestroy();
     }
 

@@ -189,7 +189,9 @@ public class SidePanelActivity : ScreenActivity
 
         status.Text = $"Permissão \"Exibir sobre outros apps\": {(Settings.CanDrawOverlays(this) ? "concedida" : "não concedida")}\n" +
                       $"Barra lateral: {(SidePanelService.IsRunning ? "ligada" : "desligada")}\n" +
-                      $"Atalhos no painel: {items.Count}";
+                      $"Alça na borda da tela: {(SidePanelService.HandleShown ? "visível" : "não visível")}\n" +
+                      $"Atalhos no painel: {items.Count}" +
+                      (SidePanelService.LastError.Length > 0 ? $"\nÚltimo erro: {SidePanelService.LastError}" : "");
     }
 
     private void Changed()
