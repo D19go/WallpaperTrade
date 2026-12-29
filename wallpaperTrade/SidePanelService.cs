@@ -32,6 +32,8 @@ public class SidePanelService : Service
     // Estado mostrado no diagnóstico da tela de configuração.
     public static bool HandleShown { get; private set; }
     public static string LastError { get; private set; } = "";
+    public static string LastTouch { get; private set; } = "nenhum toque recebido ainda";
+    private static int touchCount;
 
     private void Fail(string what, Exception ex)
     {
@@ -146,6 +148,8 @@ public class SidePanelService : Service
         container.Touch += (_, e) =>
         {
             var ev = e.Event!;
+            touchCount++;
+            LastTouch = $"{DateTime.Now:HH:mm:ss} - {ev.Action} (nº {touchCount})";
 
             switch (ev.Action)
             {
@@ -157,7 +161,7 @@ public class SidePanelService : Service
                 case MotionEventActions.Move:
                     float inward = right ? startX - ev.RawX : ev.RawX - startX;
 
-                    if (!opened && inward > Px(22))
+                    if (!opened && inward > Px(10))
                     {
                         opened = true;
                         ShowPanel();
@@ -166,7 +170,15 @@ public class SidePanelService : Service
                     break;
 
                 case MotionEventActions.Up:
-                    if (!opened && Math.Abs(ev.RawX - startX) < Px(8))
+                    if (!opened && Math.Abs(ev.RawX - startX) < Px(12))
+                        ShowPanel();
+
+                    break;
+
+                case MotionEventActions.Cancel:
+                    // O gesto de voltar do sistema costuma "roubar" o deslize que começa na borda:
+                    // se o toque foi cancelado, abre o painel mesmo assim.
+                    if (!opened)
                         ShowPanel();
 
                     break;
@@ -342,9 +354,16 @@ public class SidePanelService : Service
             (GetSystemService(NotificationService) as NotificationManager)?.CreateNotificationChannel(channel);
         }
 
+        // Tocar na notificação abre o painel (plano B caso a alça na borda não responda).
+        var showIntent = new Intent(this, typeof(SidePanelService)).SetAction(ShowAction);
+        var pending = Build.VERSION.SdkInt >= BuildVersionCodes.O
+            ? PendingIntent.GetForegroundService(this, 0, showIntent, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent)
+            : PendingIntent.GetService(this, 0, showIntent, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
+
         var notification = new Notification.Builder(this, ChannelId)
             .SetContentTitle("Wallpaper Trade")!
-            .SetContentText("Barra lateral ligada")!
+            .SetContentText("Barra lateral ligada. Toque aqui para abrir o painel.")!
+            .SetContentIntent(pending)!
             .SetSmallIcon(Android.Resource.Drawable.IcMenuGallery)!
             .SetOngoing(true)!
             .Build()!;

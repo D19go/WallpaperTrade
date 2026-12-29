@@ -126,10 +126,30 @@ public class SidePanelActivity : ScreenActivity
     {
         base.OnResume();
         UpdateStatus();
+        ticking = true;
+        status?.PostDelayed(Tick, 1000);
 
         // Depois de conceder a permissão, liga a barra que o usuário já tinha pedido.
         if (PanelSettings.Enabled(this) && Settings.CanDrawOverlays(this) && !SidePanelService.IsRunning)
             SidePanelService.Start(this);
+    }
+
+    private bool ticking;
+
+    // Atualiza o status uma vez por segundo enquanto a tela está aberta (mostra os toques na alça em tempo real).
+    private void Tick()
+    {
+        if (!ticking)
+            return;
+
+        UpdateStatus();
+        status?.PostDelayed(Tick, 1000);
+    }
+
+    protected override void OnPause()
+    {
+        ticking = false;
+        base.OnPause();
     }
 
     private void OpenGoodLock()
@@ -190,6 +210,7 @@ public class SidePanelActivity : ScreenActivity
         status.Text = $"Permissão \"Exibir sobre outros apps\": {(Settings.CanDrawOverlays(this) ? "concedida" : "não concedida")}\n" +
                       $"Barra lateral: {(SidePanelService.IsRunning ? "ligada" : "desligada")}\n" +
                       $"Alça na borda da tela: {(SidePanelService.HandleShown ? "visível" : "não visível")}\n" +
+                      $"Último toque na alça: {SidePanelService.LastTouch}\n" +
                       $"Atalhos no painel: {items.Count}" +
                       (SidePanelService.LastError.Length > 0 ? $"\nÚltimo erro: {SidePanelService.LastError}" : "");
     }
