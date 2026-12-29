@@ -430,18 +430,22 @@ public class MainActivity : ScreenActivity
 
         if (homeGallery != null)
         {
-            foreach (string fileName in WallpaperChangerService.Images(this, "home"))
-                AddGalleryItem(homeGallery, fileName, "home");
+            var names = WallpaperChangerService.Images(this, "home");
+
+            for (int i = 0; i < names.Count; i++)
+                AddGalleryItem(homeGallery, names[i], "home", i, names.Count);
         }
 
         if (lockGallery != null)
         {
-            foreach (string fileName in WallpaperChangerService.Images(this, "lock"))
-                AddGalleryItem(lockGallery, fileName, "lock");
+            var names = WallpaperChangerService.Images(this, "lock");
+
+            for (int i = 0; i < names.Count; i++)
+                AddGalleryItem(lockGallery, names[i], "lock", i, names.Count);
         }
     }
 
-    private void AddGalleryItem(GridLayout gallery, string fileName, string target)
+    private void AddGalleryItem(GridLayout gallery, string fileName, string target, int position, int total)
     {
         string path = System.IO.Path.Combine(FilesDir!.AbsolutePath, fileName);
 
@@ -461,6 +465,8 @@ public class MainActivity : ScreenActivity
 
         itemParams.SetMargins(margin, margin, margin, margin);
         item.LayoutParameters = itemParams;
+
+        item.AddView(new TextView(this) { Text = $"Posição {position + 1} de {total}", Gravity = GravityFlags.Center, TextSize = 13 });
 
         var image = new ImageView(this);
         image.SetImageBitmap(LoadThumbnail(path));
@@ -482,7 +488,80 @@ public class MainActivity : ScreenActivity
         };
 
         item.AddView(delete);
+        EnableDragReorder(item, fileName, target, position);
         gallery.AddView(item);
+    }
+
+    // Segurar uma foto e arrastar até outra posição da mesma lista muda a ordem de troca.
+    private void EnableDragReorder(View item, string fileName, string target, int position)
+    {
+        item.LongClick += (_, _) =>
+        {
+            var data = ClipData.NewPlainText("wallpaper", target + "|" + fileName);
+            item.StartDragAndDrop(data, new View.DragShadowBuilder(item), null, 0);
+            item.Alpha = 0.4f;
+        };
+
+        item.Drag += (_, e) =>
+        {
+            var drag = e.Event!;
+
+            switch (drag.Action)
+            {
+                case DragAction.Started:
+                    e.Handled = true;
+                    return;
+
+                case DragAction.Entered:
+                    item.SetBackgroundColor(Color.Argb(60, 120, 160, 255));
+                    break;
+
+                case DragAction.Exited:
+                    item.SetBackgroundColor(Color.Transparent);
+                    break;
+
+                case DragAction.Location:
+                    AutoScrollWhileDragging(item, drag.GetY());
+                    break;
+
+                case DragAction.Drop:
+                    item.SetBackgroundColor(Color.Transparent);
+                    string? payload = drag.ClipData?.GetItemAt(0)?.Text;
+                    string[] parts = (payload ?? "").Split('|', 2);
+
+                    if (parts.Length == 2 && parts[0] == target && WallpaperChangerService.MoveImage(this, target == "home", parts[1], position))
+                        UpdateGallery();
+
+                    break;
+
+                case DragAction.Ended:
+                    item.Alpha = 1f;
+                    item.SetBackgroundColor(Color.Transparent);
+                    break;
+            }
+
+            e.Handled = true;
+        };
+    }
+
+    // A tela não rola sozinha durante o arraste: empurra a rolagem quando o dedo chega perto da borda.
+    private void AutoScrollWhileDragging(View item, float yInItem)
+    {
+        if (FindViewById<View>(Resource.Id.content)?.Parent is not ScrollView scroll)
+            return;
+
+        var itemOnScreen = new int[2];
+        var scrollOnScreen = new int[2];
+        item.GetLocationOnScreen(itemOnScreen);
+        scroll.GetLocationOnScreen(scrollOnScreen);
+
+        float yInScroll = itemOnScreen[1] + yInItem - scrollOnScreen[1];
+        int edge = Dp(110);
+
+        if (yInScroll < edge)
+            scroll.ScrollBy(0, -Dp(14));
+        else if (yInScroll > scroll.Height - edge)
+            scroll.ScrollBy(0, Dp(14));
     }
 
     private Bitmap? LoadThumbnail(string path)

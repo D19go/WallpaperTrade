@@ -32,6 +32,7 @@
             <Switch android:id="@+id/automaticSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="Troca automática" android:checked="true" />
             <Button android:id="@+id/clearButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Apagar todas as imagens" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="28dp" android:text="Carrossel — Tela inicial" android:textSize="20sp" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Dica: segure uma foto e arraste para mudar a ordem da troca." android:textSize="14sp" />
             <GridLayout android:id="@+id/homeGallery" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:columnCount="2" android:alignmentMode="alignMargins" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="28dp" android:text="Carrossel — Tela de bloqueio" android:textSize="20sp" />
             <GridLayout android:id="@+id/lockGallery" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:columnCount="2" android:alignmentMode="alignMargins" />
