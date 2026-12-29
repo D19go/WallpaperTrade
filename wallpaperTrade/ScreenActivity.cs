@@ -14,9 +14,6 @@ public abstract class ScreenActivity : Activity
     private static readonly (string Title, Type ActivityType)[] Screens =
     {
         ("Papel de parede (troca automática)", typeof(MainActivity)),
-        ("Método 1: Overlay sobre os apps", typeof(OverlayActivity)),
-        ("Método 2: Camada no launcher", typeof(LauncherLayerActivity)),
-        ("Método 3: Widget", typeof(WidgetActivity)),
     };
 
     protected override void AttachBaseContext(Context? @base)

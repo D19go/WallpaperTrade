@@ -39,8 +39,6 @@ public class MainActivity : ScreenActivity
 
         selectButton.Click += (_, _) => PickPhotos();
         changeButton.Click += (_, _) => WallpaperChangerService.ChangeReliable(this);
-        FindViewById<Button>(Resource.Id.liveButton)!.Click += (_, _) => ActivateLiveWallpaper();
-        FindViewById<Button>(Resource.Id.staticButton)!.Click += (_, _) => BackToStaticWallpaper();
 
         clearButton.Click += (_, _) =>
         {
@@ -107,99 +105,6 @@ public class MainActivity : ScreenActivity
         if (WallpaperMonitorService.IsAutomaticEnabled(this))
             StartAutomaticService();
 
-        UpdateStatus(); // o usuário pode ter ativado o papel animado no diálogo do sistema
-    }
-
-    // GIFs só rodam como papel de parede animado: o Android pede a confirmação do usuário uma vez.
-    // Cada fabricante trata isso de um jeito, então tenta várias formas, da mais direta à mais genérica.
-    private void ActivateLiveWallpaper()
-    {
-        var errors = new List<string>();
-
-        var attempts = new List<(string Name, Func<Intent> Build)>
-        {
-            // 1) Abre a confirmação já apontando para o nosso serviço.
-            ("confirmação direta", () =>
-            {
-                var i = new Intent(WallpaperManager.ActionChangeLiveWallpaper);
-                i.PutExtra(WallpaperManager.ExtraLiveWallpaperComponent, GifWallpaperService.Component(this));
-                return i;
-            }),
-            // 2) Lista de papéis de parede animados do sistema.
-            ("lista de papéis animados", () => new Intent(WallpaperManager.ActionLiveWallpaperChooser)),
-            // 3) Seletor de papéis de parede genérico (existe em quase todo aparelho).
-            ("seletor de papéis de parede", () => Intent.CreateChooser(new Intent(Intent.ActionSetWallpaper), "Escolher papel de parede")!),
-        };
-
-        foreach (var (name, build) in attempts)
-        {
-            try
-            {
-                var intent = build();
-
-                if (intent.ResolveActivity(PackageManager!) == null && name != "seletor de papéis de parede")
-                {
-                    errors.Add($"{name}: nenhum app do aparelho abre isso");
-                    continue;
-                }
-
-                StartActivity(intent);
-
-                if (name != "confirmação direta")
-                    ShowError("Procure por \"Wallpaper Trade (animado)\" na lista e toque em Definir.");
-
-                return;
-            }
-            catch (Exception ex)
-            {
-                errors.Add($"{name}: {ex.GetType().Name} - {ex.Message}");
-            }
-        }
-
-        // Nada funcionou: mostra tudo, para dar para diagnosticar.
-        new AlertDialog.Builder(this)!
-            .SetTitle("Este aparelho não abre a escolha de papel animado")!
-            .SetMessage(
-                "Diagnóstico:\n" + BuildLiveWallpaperDiagnostics() +
-                "\n\nSem essa tela do sistema, o Android não deixa o app ativar o papel animado sozinho. " +
-                "Os GIFs continuam funcionando na troca automática, mas como imagem parada (primeiro quadro).\n\n" +
-                "Erros:\n" + string.Join("\n", errors))!
-            .SetPositiveButton("OK", (EventHandler<DialogClickEventArgs>?)null)!
-            .Show();
-    }
-
-    // Resumo do que o aparelho oferece para papéis animados (para saber se é limitação do aparelho).
-    private string BuildLiveWallpaperDiagnostics()
-    {
-        var pm = PackageManager!;
-        string feature = pm.HasSystemFeature("android.software.live_wallpaper") ? "sim" : "não";
-
-        string Handler(Intent i) => i.ResolveActivity(pm) != null ? "existe" : "não existe";
-
-        var direct = new Intent(WallpaperManager.ActionChangeLiveWallpaper);
-        var chooser = new Intent(WallpaperManager.ActionLiveWallpaperChooser);
-        var setWallpaper = new Intent(Intent.ActionSetWallpaper);
-
-        return $"Aparelho: {Build.Manufacturer} {Build.Model}\n" +
-               $"Android: {Build.VERSION.Release} (API {(int)Build.VERSION.SdkInt})\n" +
-               $"Declara suporte a papel animado: {feature}\n" +
-               $"Tela de confirmação: {Handler(direct)}\n" +
-               $"Lista de papéis animados: {Handler(chooser)}\n" +
-               $"Seletor de papéis de parede: {Handler(setWallpaper)}";
-    }
-
-    private void BackToStaticWallpaper()
-    {
-        try
-        {
-            WallpaperManager.GetInstance(this)?.Clear();
-        }
-        catch (Exception ex)
-        {
-            ShowError($"Erro ao desativar o modo animado:\n{ex.Message}");
-        }
-
-        WallpaperChangerService.ChangeReliable(this);
         UpdateStatus();
     }
 
@@ -326,12 +231,10 @@ public class MainActivity : ScreenActivity
 
     private void PickPhotos()
     {
-        // GetContent com image/* + image/gif: mostra galeria, Fotos e arquivos, inclusive GIFs
-        // (o ActionPick sobre o MediaStore, usado antes, esconde GIFs em vários aparelhos).
         var intent = new Intent(Intent.ActionGetContent);
         intent.SetType("image/*");
         intent.AddCategory(Intent.CategoryOpenable);
-        intent.PutExtra(Intent.ExtraMimeTypes, new[] { "image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif" });
+        intent.PutExtra(Intent.ExtraMimeTypes, new[] { "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif" });
         intent.PutExtra(Intent.ExtraAllowMultiple, true);
         StartActivityForResult(Intent.CreateChooser(intent, "Selecionar imagens"), PickImages);
     }
@@ -402,12 +305,7 @@ public class MainActivity : ScreenActivity
     {
         try
         {
-            string mime = ContentResolver!.GetType(uri) ?? "";
-            string? displayName = GetDisplayName(uri);
-
-            bool isGif = mime.Equals("image/gif", StringComparison.OrdinalIgnoreCase) || (displayName?.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) ?? false);
-
-            return SaveImage(uri, addHome, addLock, isGif);
+            return SaveImage(uri, addHome, addLock);
         }
         catch (Exception ex)
         {
@@ -416,9 +314,9 @@ public class MainActivity : ScreenActivity
         }
     }
 
-    private int SaveImage(Android.Net.Uri uri, bool addHome, bool addLock, bool isGif)
+    private int SaveImage(Android.Net.Uri uri, bool addHome, bool addLock)
     {
-        string fileName = $"wallpaper_{Guid.NewGuid():N}.{(isGif ? "gif" : "jpg")}";
+        string fileName = $"wallpaper_{Guid.NewGuid():N}.jpg";
         string path = System.IO.Path.Combine(FilesDir!.AbsolutePath, fileName);
 
         try
@@ -435,16 +333,6 @@ public class MainActivity : ScreenActivity
             {
                 input.CopyTo(output);
                 output.Flush();
-            }
-
-            // Nem todo seletor informa o tipo/nome certo: confere pelo conteúdo do arquivo.
-            if (!isGif && File.Exists(path) && ImageHelper.IsGif(path))
-            {
-                string gifName = System.IO.Path.ChangeExtension(fileName, ".gif");
-                string gifPath = System.IO.Path.Combine(FilesDir!.AbsolutePath, gifName);
-                File.Move(path, gifPath);
-                fileName = gifName;
-                path = gifPath;
             }
 
             if (!File.Exists(path))
@@ -515,11 +403,9 @@ public class MainActivity : ScreenActivity
         int homeCount = WallpaperChangerService.Count(this, "home");
         int lockCount = WallpaperChangerService.Count(this, "lock");
 
-        string live = GifWallpaperService.IsActive(this, true) ? "ativo" : "inativo";
-
         if (added == 0 && duplicated == 0 && failed == 0)
         {
-            status!.Text = $"Tela inicial: {homeCount}\nTela de bloqueio: {lockCount}\nPapel animado (GIF): {live}";
+            status!.Text = $"Tela inicial: {homeCount}\nTela de bloqueio: {lockCount}";
             return;
         }
 
@@ -531,7 +417,7 @@ public class MainActivity : ScreenActivity
         if (failed > 0)
             status.Text += $"\n{failed} falha(s) ao importar";
 
-        status.Text += $"\n\nTela inicial: {homeCount}\nTela de bloqueio: {lockCount}\nPapel animado (GIF): {live}";
+        status.Text += $"\n\nTela inicial: {homeCount}\nTela de bloqueio: {lockCount}";
     }
 
     private void UpdateGallery()
@@ -581,9 +467,6 @@ public class MainActivity : ScreenActivity
         image.SetScaleType(ImageView.ScaleType.CenterCrop);
         image.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Dp(180));
         item.AddView(image);
-
-        if (ImageHelper.IsGif(path))
-            item.AddView(new TextView(this) { Text = "GIF animado", Gravity = GravityFlags.Center });
 
         var delete = new Button(this) { Text = "Excluir" };
 
