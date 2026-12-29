@@ -4,7 +4,6 @@ Aplicativo Android que troca automaticamente o papel de parede da tela inicial e
 
 > **Status:** projeto concluído. ✅ O objetivo foi alcançado: o app troca o papel de parede automaticamente a cada vez que a tela é desligada, do jeito que eu queria. Não está previsto continuar o desenvolvimento.
 >
-> **Observação:** o papel de parede animado (GIF) depende de uma tela do sistema que nem todo aparelho tem. Em aparelhos sem ela (como o Moto G34 5G, onde testei), o GIF aparece como imagem parada, com o primeiro quadro.
 
 ## Baixar o app (APK)
 
@@ -27,9 +26,9 @@ Abra o arquivo no celular e, se o Android pedir, permita a instalação de apps 
 
 ## Funcionalidades
 
-- Seleção de várias imagens de uma vez pela galeria (JPG, PNG e **GIF**).
-- **GIFs animados** por meio de um papel de parede animado próprio (`GifWallpaperService`): ative uma vez pelo botão "Ativar papel de parede animado (GIF)" e a troca automática passa a alternar GIFs e imagens comuns sem nova confirmação. Limites: o Android só aceita imagem estática pelo `WallpaperManager`, então sem ativar o modo animado um GIF aparece parado (primeiro quadro); antes do Android 14 a tela de bloqueio não tem papel animado independente, e GIFs animam apenas com a tela ligada (animação contínua gasta bateria).
-- **Telas de teste de camada** (ícone no canto superior direito para trocar de tela): *Overlay sobre os apps* (janela por cima de tudo, toques atravessam), *Camada no launcher* (tela inicial simulada com fundo → camada → ícones) e *Widget* (imagem na tela inicial). Aceitam imagem, GIF e vídeo, exceto o widget, que mostra um quadro parado.
+- Seleção de várias imagens de uma vez pela galeria (JPG, PNG, WebP).
+- **Reordenar fotos arrastando**: segure uma foto da galeria e arraste para outra posição; a ordem vale para a troca sequencial.
+- **Barra lateral própria** (ícone no canto superior direito para trocar de tela): alça na borda que abre um painel com atalhos para apps, jogos e funções (trocar papel de parede, lanterna, configurações, links). Personalizável: lado, cor/transparência/tamanho da alça, cor ou imagem de fundo do painel, fundo (cor ou imagem) e formato dos ícones, e ordem dos atalhos. Usa a permissão "Exibir sobre outros apps".
 - **Listas separadas** para a tela inicial e para a tela de bloqueio.
 - Dois modos de troca: **sequencial** ou **aleatório** (no aleatório, a imagem atual não se repete em seguida).
 - Escolha do destino da troca: tela inicial, tela de bloqueio ou ambas.
@@ -62,7 +61,8 @@ Abra o arquivo no celular e, se o Android pedir, permita a instalação de apps 
 | `Resources/values/themes.xml`, `Resources/values-night/themes.xml` | `AppTheme` nas variantes clara e escura |
 | `AndroidManifest.xml` | Permissões e declaração do serviço |
 | `Resources/layout/activity_main.xml` | Layout da tela principal |
-| `GifWallpaperService.cs` | Papel de parede animado: desenha GIFs (`AnimatedImageDrawable` no Android 9+, `Movie` nas versões anteriores) e imagens comuns |
+| `SidePanelService.cs`, `SidePanelActivity.cs`, `PanelSettings.cs` | Barra lateral própria: janela sobre as outras telas (alça + painel), tela de configuração e armazenamento das opções |
+| `ScreenActivity.cs` | Base das telas: tema e ícone no canto superior direito para trocar de tela |
 | `ImageHelper.cs` | Leitura de imagens: orientação EXIF, miniaturas e preparo do papel de parede (recorte na proporção da tela) |
 
 ## Permissões
@@ -83,7 +83,9 @@ Abra o arquivo no celular e, se o Android pedir, permita a instalação de apps 
 
 ## Limitações conhecidas
 
-- GIFs não são suportados nesta versão.
+- GIFs não são suportados (são usados como imagem parada, se forem importados).
+- A barra lateral própria não muda a barra nativa da Samsung (Edge panel) nem os ícones de outros apps: isso é feito pelo sistema (ver a tela "Barra lateral" do app).
+- A barra lateral depende da permissão "Exibir sobre outros apps" e de um serviço em primeiro plano; o sistema pode limitá-la com economia de bateria agressiva.
 
 ## Autor
 

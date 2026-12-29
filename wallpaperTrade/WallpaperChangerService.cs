@@ -87,6 +87,39 @@ public static class WallpaperChangerService
         return target == "lock" ? GetLockImages(context).Count : GetHomeImages(context).Count;
     }
 
+    // Move uma imagem para outra posição da lista (arrastar e soltar). A foto que estava
+    // aplicada continua sendo a "atual": só o ponteiro de posição acompanha o novo lugar dela.
+    public static bool MoveImage(Context context, bool home, string fileName, int newIndex)
+    {
+        lock (SyncLock)
+        {
+            var prefs = GetPrefs(context);
+            var images = home ? GetHomeImages(context) : GetLockImages(context);
+            string indexKey = home ? HomeIndexKey : LockIndexKey;
+            int oldIndex = images.IndexOf(fileName);
+
+            if (oldIndex < 0)
+                return false;
+
+            newIndex = Math.Clamp(newIndex, 0, images.Count - 1);
+
+            if (newIndex == oldIndex)
+                return false;
+
+            int current = prefs.GetInt(indexKey, -1);
+            string? currentFile = current >= 0 && current < images.Count ? images[current] : null;
+
+            images.RemoveAt(oldIndex);
+            images.Insert(newIndex, fileName);
+            SaveImages(prefs, home ? HomeImagesKey : LockImagesKey, images);
+
+            if (currentFile != null)
+                prefs.Edit()!.PutInt(indexKey, images.IndexOf(currentFile)).Apply();
+
+            return true;
+        }
+    }
+
     public static bool RemoveImage(Context context, string fileName)
     {
         return RemoveImage(context, fileName, true, true);
@@ -301,15 +334,6 @@ public static class WallpaperChangerService
 
         try
         {
-            // Papel de parede animado ativo: só informa ao serviço qual arquivo mostrar (GIF ou imagem).
-            // Usar SetBitmap aqui substituiria o papel animado por uma imagem estática.
-            if (GifWallpaperService.IsActive(context, home))
-            {
-                GifWallpaperService.SetCurrent(context, home, images[index]);
-                prefs.Edit()!.PutInt(indexKey, index).Apply();
-                return true;
-            }
-
             WallpaperManagerFlags target = home ? WallpaperManagerFlags.System : WallpaperManagerFlags.Lock;
             var manager = WallpaperManager.GetInstance(context)!;
 
