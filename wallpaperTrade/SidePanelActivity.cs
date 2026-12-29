@@ -57,7 +57,7 @@ public class SidePanelActivity : ScreenActivity
         AddChoice(content, new[] { "Esquerda", "Direita" }, new[] { "left", "right" },
             () => PanelSettings.Right(this) ? "right" : "left", v => PanelSettings.SetRight(this, v == "right"));
         content.AddView(Ui.Label(this, "Cor da alça", 14, false, 10));
-        content.AddView(ColorRow(PanelSettings.SetHandleColor));
+        content.AddView(ColorRow(v => PanelSettings.SetHandleColor(this, v)));
         AddSlider(content, "Transparência da alça (% visível)", 5, 100, () => PanelSettings.HandleOpacity(this), v => PanelSettings.SetHandleOpacity(this, v));
         AddSlider(content, "Espessura da alça (dp)", 3, 20, () => PanelSettings.HandleWidthDp(this), v => PanelSettings.SetHandleWidthDp(this, v));
         AddSlider(content, "Altura da alça (dp)", 60, 300, () => PanelSettings.HandleHeightDp(this), v => PanelSettings.SetHandleHeightDp(this, v));
@@ -66,7 +66,7 @@ public class SidePanelActivity : ScreenActivity
         // ----- Painel -----
         Section(content, "Painel");
         content.AddView(Ui.Label(this, "Cor de fundo do painel", 14, false, 4));
-        content.AddView(ColorRow(PanelSettings.SetPanelColor));
+        content.AddView(ColorRow(v => PanelSettings.SetPanelColor(this, v)));
         AddSlider(content, "Transparência do painel (% visível)", 20, 100, () => PanelSettings.PanelOpacity(this), v => PanelSettings.SetPanelOpacity(this, v));
         content.AddView(Ui.ActionButton(this, "Escolher imagem de fundo do painel", () => PickImage(PickPanelImage)));
         content.AddView(Ui.ActionButton(this, "Remover imagem de fundo do painel", () =>
@@ -81,7 +81,7 @@ public class SidePanelActivity : ScreenActivity
         AddChoice(content, new[] { "Sem fundo", "Cor", "Imagem" }, new[] { "none", "color", "image" },
             () => PanelSettings.IconBgMode(this), v => PanelSettings.SetIconBgMode(this, v));
         content.AddView(Ui.Label(this, "Cor do fundo dos ícones", 14, false, 10));
-        content.AddView(ColorRow(PanelSettings.SetIconBgColor));
+        content.AddView(ColorRow(v => PanelSettings.SetIconBgColor(this, v)));
         content.AddView(Ui.ActionButton(this, "Escolher imagem de fundo dos ícones", () => PickImage(PickIconImage)));
         content.AddView(Ui.ActionButton(this, "Remover imagem de fundo dos ícones", () =>
         {

@@ -226,7 +226,7 @@ public class SidePanelService : Service
             box.AddView(bg, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
         }
 
-        var column = new LinearLayout(this) { Orientation = Orientation.Vertical };
+        var column = new LinearLayout(this) { Orientation = Android.Widget.Orientation.Vertical };
         column.SetPadding(padding, padding, padding, padding);
 
         if (items.Count == 0)
